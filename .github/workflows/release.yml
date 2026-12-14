@@ -122,6 +122,11 @@ jobs:
           fi
           go mod tidy
 
+      - name: Install nsgo tool (pinned by go.mod)
+        uses: nsgo-dev/setup-nsgo@v1
+        with:
+          version: go.mod
+
       - name: Stamp version into nsgo.yaml
         shell: bash
         run: |
