@@ -10,7 +10,7 @@ file_types:
   - extensions: [md, markdown, mdown, mkd]
     mime: [text/markdown]
     name: Markdown
-    role: Editor
+    role: editor
 
 dev:
   target: native
