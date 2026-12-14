@@ -1,0 +1,7 @@
+dist/
+release-assets/
+all-assets/
+final/
+marknsgo-data/
+*.tmp
+.DS_Store

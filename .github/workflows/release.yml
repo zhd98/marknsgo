@@ -1,0 +1,212 @@
+# marknsgo release: every code push to main builds all platforms (x86 + arm),
+# auto-increments the patch version, tags it, and publishes a GitHub Release.
+# Docs-only pushes (**.md) never trigger this workflow (paths-ignore below).
+#
+# Version source of truth: the newest vX.Y.Z tag in the repo. First run
+# (no tag yet) releases v0.1.0, then v0.1.1, v0.1.2, ...
+# No version commit is pushed back to main, so no build loops.
+#
+# Signing: artifacts are unsigned by default. Add macOS signing (Developer
+# ID + notarization), Windows Authenticode, or an Android keystore here
+# when you have them; unsigned builds run fine for side-loading/testing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Serialize releases on main so two pushes can never compute the same
+# next version at the same time.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        shell: bash
+        run: |
+          LATEST=$(git tag -l 'v*.*.*' --sort=-v:refname | head -n 1)
+          if [ -z "$LATEST" ]; then
+            V="0.1.0"
+          else
+            NUM="${LATEST#v}"
+            IFS='.' read -r MAJ MIN PATCH <<< "$NUM"
+            PATCH=$((PATCH + 1))
+            V="$MAJ.$MIN.$PATCH"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          echo "Next release: v$V (latest tag: ${LATEST:-none})"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # --- x86 + ARM for every desktop OS ---
+          - target: macos_arm64
+            os: macos-latest
+            label: macos-arm64
+          - target: macos_x64
+            os: macos-latest
+            label: macos-x64
+          - target: macos_universal
+            os: macos-latest
+            label: macos-universal
+          - target: windows_x64
+            os: windows-latest
+            label: windows-x64
+          - target: windows_arm64
+            os: windows-latest
+            label: windows-arm64
+          - target: linux_x64
+            os: ubuntu-latest
+            label: linux-x64
+          - target: linux_arm64
+            os: ubuntu-latest
+            label: linux-arm64
+          # --- Mobile ---
+          - target: android_arm64
+            os: ubuntu-latest
+            label: android-arm64
+          - target: android_x64
+            os: ubuntu-latest
+            label: android-x64
+          - target: ios
+            os: macos-latest
+            label: ios-device
+          - target: ios_simulator
+            os: macos-latest
+            label: ios-simulator
+          # --- Bonus: web preview bundle ---
+          - target: web
+            os: ubuntu-latest
+            label: web
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: Pin latest NSGo release in go.mod
+        shell: bash
+        run: |
+          LATEST=$(curl -fsSL https://api.github.com/repos/nsgo-dev/nsgo/releases/latest | grep -oE '"tag_name": *"[^"]+"' | head -n 1 | sed 's/.*: *"//; s/"$//')
+          if [ -n "$LATEST" ]; then
+            echo "Pinning NSGo $LATEST"
+            go mod edit -require=github.com/nsgo-dev/nsgo@$LATEST
+          else
+            echo "No NSGo release tag found; resolving @latest"
+            go get github.com/nsgo-dev/nsgo@latest
+          fi
+          go mod tidy
+
+      - name: Stamp version into nsgo.yaml
+        shell: bash
+        run: |
+          VERSION="${{ needs.version.outputs.version }}"
+          python3 - <<'PY'
+          import os, re
+          v = os.environ["VERSION"]
+          p = "nsgo.yaml"
+          s = open(p).read()
+          s = re.sub(r"^version:.*$", f"version: {v}", s, count=1, flags=re.M)
+          open(p, "w").write(s)
+          print(open(p).read())
+          PY
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - name: Build (${{ matrix.target }})
+        shell: bash
+        run: |
+          VERSION="${{ needs.version.outputs.version }}"
+          go tool nsgo build -target "${{ matrix.target }}" \
+            -ldflags "-X marknsgo/app.version=${VERSION}"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - name: Collect artifact
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          # nsgo build writes packages under dist/ (build.output in nsgo.yaml).
+          if [ -d dist/releases ]; then
+            cp -R dist/releases/. release-assets/ 2>/dev/null || true
+          fi
+          if [ -d dist ]; then
+            find dist -maxdepth 2 -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.apk' -o -name '*.aab' -o -name '*.ipa' -o -name '*.dmg' -o -name '*.pkg' -o -name '*.deb' -o -name '*.pkg.tar.gz' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msix' \) -exec cp {} release-assets/ \; 2>/dev/null || true
+          fi
+          ls -la release-assets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marknsgo-${{ needs.version.outputs.version }}-${{ matrix.label }}
+          path: release-assets/*
+          if-no-files-found: warn
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: false
+      - name: Flatten artifacts
+        shell: bash
+        run: |
+          mkdir -p final
+          find all-assets -type f -exec cp {} final/ \; 2>/dev/null || true
+          cat > final/PORTABLE.txt <<'EOF'
+          MarkNSGo portable builds keep settings, recent files and
+          recovery data in a marknsgo-data folder beside the executable
+          when that folder is writable. Delete that folder to reset.
+          No telemetry, no account.
+          EOF
+          ls -la final/
+      - name: Tag and create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: MarkNSGo ${{ needs.version.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
+          body: |
+            ## MarkNSGo ${{ needs.version.outputs.version }}
+
+            Typora-style Markdown editor on NSGo (Go native views on every platform).
+
+            ### Downloads
+            - macOS: macos-arm64, macos-x64, macos-universal
+            - Windows: windows-x64, windows-arm64
+            - Linux: linux-x64, linux-arm64
+            - Android: android-arm64 (.apk/.aab), android-x64 (emulator)
+            - iOS: ios-device / ios-simulator (unsigned; needs signing for distribution)
+            - Web: web bundle for instant preview
+
+            Desktop builds are portable by default (marknsgo-data/ beside the executable). See PORTABLE.txt.
+
+            Built automatically from a push to main by GitHub Actions.
+          files: final/*

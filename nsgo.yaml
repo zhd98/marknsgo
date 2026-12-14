@@ -1,0 +1,32 @@
+# marknsgo — Typora-style Markdown editor on NSGo.
+# Portable data lives beside the executable when writable (see storage.go);
+# nothing here writes outside the app folder by itself.
+name: MarkNSGo
+id: dev.marknsgo.app
+version: 0.1.0
+
+# Markdown documents this app opens from the OS (double-click, Open With).
+file_types:
+  - extensions: [.md, .markdown, .mdown, .mkd]
+    mime: text/markdown
+    name: Markdown
+    icon: assets/icon.png
+    role: Editor
+
+dev:
+  target: native
+
+build:
+  output: dist
+  # CI builds each target explicitly (see .github/workflows/release.yml);
+  # `all` is a convenient local shorthand.
+  targets: [all]
+
+# File access: read/write picked files and folders (open file/folder, save).
+# No network permission is requested.
+android:
+  permissions: []
+
+apple:
+  info:
+    NSAppleMusicUsageDescription: MarkNSGo edits your Markdown files.
