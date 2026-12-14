@@ -26,7 +26,10 @@ permissions:
 # next version at the same time.
 concurrency:
   group: release-main
-  cancel-in-progress: false
+  # A newer push supersedes a queued/running release: cancel it instead
+  # of making the new run wait (versions are recomputed from tags, and a
+  # cancelled run never created its tag).
+  cancel-in-progress: true
 
 jobs:
   version:
