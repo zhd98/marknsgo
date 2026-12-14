@@ -37,7 +37,7 @@ func (s *AppState) settingsPanel(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	row := func(label string, control core.Node) core.Node {
 		return core.View{
-			Style: core.Style{FlexDirection: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(4, 0)},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(4, 0)},
 			Children: []core.Node{
 				core.Text{Content: label, Style: core.Style{Width: core.Pt(110), FlexShrink: core.NoShrink}},
 				control,
@@ -80,18 +80,18 @@ func (s *AppState) settingsPanel(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			core.View{Style: core.Style{FlexDirection: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
 				core.Text{Content: "Settings", Style: ui.TypeBody.Merge(core.Style{FontWeight: core.FontWeightSemibold})},
 				core.View{Style: core.Style{FlexGrow: 1}},
 				ui.Button{Text: "Close", Variant: ui.ButtonGhost, OnPress: func() { s.settingsOpen.Set(false) }},
 			}},
-			row("Font", core.View{Style: core.Style{FlexDirection: core.Row, Gap: 4}, Children: fontSeg()}),
-			row("Font size", core.View{Style: core.Style{FlexDirection: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+			row("Font", core.View{Style: core.Style{Direction: core.Row, Gap: 4}, Children: fontSeg()}),
+			row("Font size", core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				ui.Button{Text: "A−", Variant: ui.ButtonGhost, OnPress: func() { s.bumpFont(-1) }},
 				core.Text{ContentFunc: func() string { return fmt.Sprintf("%d pt", s.settings.Get().FontSize) }},
 				ui.Button{Text: "A+", Variant: ui.ButtonGhost, OnPress: func() { s.bumpFont(1) }},
 			}}),
-			row("Theme", core.View{Style: core.Style{FlexDirection: core.Row, Gap: 4}, Children: themeSeg()}),
+			row("Theme", core.View{Style: core.Style{Direction: core.Row, Gap: 4}, Children: themeSeg()}),
 			row("Auto-save", ui.Switch{
 				Checked:  func() bool { return s.settings.Get().AutoSave },
 				OnChange: func(v bool) { st := s.settings.Get(); st.AutoSave = v; s.settings.Set(st); s.persist() },

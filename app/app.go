@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -18,6 +19,19 @@ import (
 
 // version is injected at build time by CI (-ldflags -X marknsgo/app.version=...).
 var version = "0.1.0-dev"
+
+func settingsEqual(a, b Settings) bool { return reflect.DeepEqual(a, b) }
+func entriesEqual(a, b []FileEntry) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
 
 // AppState is the whole editor's state, created once per app run.
 type AppState struct {
@@ -42,13 +56,13 @@ func newState(cx *core.Scope) *AppState {
 	s := &AppState{
 		cx:           cx,
 		dir:          dir,
-		settings:     core.NewSignal(cx, LoadSettings(dir)),
+		settings:     core.NewSignalFunc(cx, LoadSettings(dir), settingsEqual),
 		rev:          core.NewSignal(cx, 0),
 		fileQuery:    core.NewSignal(cx, ""),
 		folderName:   core.NewSignal(cx, ""),
 		folderToken:  core.NewSignal(cx, ""),
 		folderPath:   core.NewSignal(cx, ""),
-		entries:      core.NewSignal(cx, []FileEntry{}),
+		entries:      core.NewSignalFunc(cx, []FileEntry{}, entriesEqual),
 		activeEntry:  core.NewSignal(cx, ""),
 		status:       core.NewSignal(cx, ""),
 		settingsOpen: core.NewSignal(cx, false),
@@ -318,13 +332,13 @@ func (s *AppState) rootView(cx *core.Scope) core.Node {
 			return core.Style{
 				Width: core.Pct(100), Height: core.Pct(100),
 				Background: colors.Background(), Color: colors.Text(),
-				FlexDirection: core.Column,
+				Direction: core.Column,
 			}
 		},
 		Children: []core.Node{
 			s.toolbar(cx),
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), FlexDirection: core.Row},
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Row},
 				Children: []core.Node{
 					core.Show{When: func() bool { return s.settings.Get().ShowFiles }, Then: func(*core.Scope) core.Node { return s.filePane(cx) }},
 					core.Show{When: func() bool { return s.settings.Get().ShowOutline }, Then: func(*core.Scope) core.Node { return s.outlinePane(cx) }},
@@ -342,7 +356,7 @@ func (s *AppState) toolbar(cx *core.Scope) core.Node {
 	st := func() core.Style {
 		return core.Style{
 			Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(),
-			Padding: core.Symmetric(6, 8), Gap: 4, FlexDirection: core.Row, AlignItems: core.AlignCenter,
+			Padding: core.Symmetric(6, 8), Gap: 4, Direction: core.Row, AlignItems: core.AlignCenter,
 		}
 	}
 	revButton := func(name string, args richeditor.Attrs, icon func() *core.SVG, label string) core.Node {
@@ -436,7 +450,7 @@ func (s *AppState) filePane(cx *core.Scope) core.Node {
 			return core.Style{
 				Width: core.Pt(240), FlexShrink: core.NoShrink,
 				Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(),
-				FlexDirection: core.Column, Padding: core.All(8), Gap: 6,
+				Direction: core.Column, Padding: core.All(8), Gap: 6,
 			}
 		},
 		Children: []core.Node{
@@ -491,11 +505,11 @@ func (s *AppState) folderTree(cx *core.Scope) core.Node {
 								return core.Style{
 									Padding: core.Symmetric(3, 6),
 									Margin:  core.Edges{Left: core.Points(float32(e.Depth) * 12)},
-									FlexDirection: core.Row, Gap: 6, AlignItems: core.AlignCenter,
+									Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter,
 								}
 							},
 							Children: []core.Node{
-								core.Icon{SVG: lucide.Folder, Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)}},
+								core.Icon{SVGFunc: lucide.Folder, Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)}},
 								core.Text{ContentFunc: func() string { return item().Name },
 									Style: ui.TypeBody.Merge(core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold})},
 							},
@@ -507,7 +521,7 @@ func (s *AppState) folderTree(cx *core.Scope) core.Node {
 							st := core.Style{
 								Padding: core.Symmetric(3, 6),
 								Margin:  core.Edges{Left: core.Points(float32(e.Depth)*12 + 20)},
-								FlexDirection: core.Row, Gap: 6, AlignItems: core.AlignCenter,
+								Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter,
 							}
 							if s.activeEntry.Get() == e.Path {
 								st.Background = ui.Alpha(colors.Accent(), 0.15)
@@ -525,7 +539,7 @@ func (s *AppState) folderTree(cx *core.Scope) core.Node {
 							s.rememberRecent()
 						},
 						Children: []core.Node{
-							core.Icon{SVG: lucide.FileText, Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)}},
+							core.Icon{SVGFunc: lucide.FileText, Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)}},
 							core.Text{ContentFunc: func() string { return item().Name },
 								Style: ui.TypeBody.Merge(core.Style{FontSize: 13})},
 						},
@@ -552,7 +566,7 @@ func (s *AppState) outlinePane(cx *core.Scope) core.Node {
 			return core.Style{
 				Width: core.Pt(200), FlexShrink: core.NoShrink,
 				Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(),
-				FlexDirection: core.Column, Padding: core.All(8), Gap: 4,
+				Direction: core.Column, Padding: core.All(8), Gap: 4,
 			}
 		},
 		Children: []core.Node{
@@ -616,7 +630,7 @@ func outlineFromMarkdown(md string) []Heading {
 func (s *AppState) editorPane(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
-		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), FlexDirection: core.Column, Background: colors.Background()},
+		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column, Background: colors.Background()},
 		Children: []core.Node{
 			core.Show{When: func() bool { return s.settings.Get().SourceMode }, Then: func(*core.Scope) core.Node {
 				return s.sourceEditor(cx)
@@ -666,7 +680,7 @@ func (s *AppState) richEditor(cx *core.Scope) core.Node {
 			}
 			colors := ui.ColorsOf(cx)
 			return core.View{StyleFunc: func() core.Style {
-				return core.Style{Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8, Padding: core.All(4), FlexDirection: core.Row, Gap: 2}
+				return core.Style{Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: 8, Padding: core.All(4), Direction: core.Row, Gap: 2}
 			}, Children: []core.Node{
 				ui.IconButton{Icon: lucide.Bold, Label: "Bold", Size: 26, OnPress: func() { s.doc.Session.RunNamed("toggleBold", nil) }},
 				ui.IconButton{Icon: lucide.Italic, Label: "Italic", Size: 26, OnPress: func() { s.doc.Session.RunNamed("toggleItalic", nil) }},
@@ -710,7 +724,7 @@ func (s *AppState) statusBar(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Background: colors.Surface(), BorderWidth: 1, BorderColor: colors.Border(),
-				Padding: core.Symmetric(4, 10), FlexDirection: core.Row, Gap: 16, AlignItems: core.AlignCenter,
+				Padding: core.Symmetric(4, 10), Direction: core.Row, Gap: 16, AlignItems: core.AlignCenter,
 			}
 		},
 		Children: []core.Node{

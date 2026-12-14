@@ -94,16 +94,14 @@ A **Typora-style** Markdown editor built with [NSGo](https://nsgo.dev), in Go.
 2. Pick a font and size in Settings (the gear, top right); dark mode follows your system.
 3. Everything saves beside the app in a portable build — no cloud, no account.
 
-> Tip: `#` + space makes a heading, `-` a list, `> ` a quote. Paste Markdown and it parses.
+> Tip: hash + space makes a heading, dash a list, gt a quote. Paste Markdown and it parses.
 
 | Key | Action |
 | --- | --- |
 | Ctrl/Cmd+S | Save |
 | Ctrl/Cmd+O | Open file |
 
-```go
-session, _ := richeditor.NewSession(richeditor.SessionConfig{Markdown: text})
-```
+    session, _ := richeditor.NewSession(richeditor.SessionConfig{Markdown: text})
 
 - [x] Rich editing
 - [ ] Your turn — open a .md file
