@@ -7,7 +7,7 @@ version: 0.1.0
 
 # Markdown documents this app opens from the OS (double-click, Open With).
 file_types:
-  - extensions: [.md, .markdown, .mdown, .mkd]
+  - extensions: [md, markdown, mdown, mkd]
     mime: [text/markdown]
     name: Markdown
     role: Editor
